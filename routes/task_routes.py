@@ -12,11 +12,8 @@ task_bp = Blueprint("tasks", __name__, url_prefix="/tasks")
 def get_tasks():
     user_id = request.user["user_id"]
 
-    tasks = list(tasks_collection.find(
-        {"userId": user_id}
-    ))
+    tasks = list(tasks_collection.find({"userId": user_id}))
 
-    # Convert ObjectId to string for frontend
     for task in tasks:
         task["_id"] = str(task["_id"])
 
@@ -41,7 +38,8 @@ def create_task():
     task = {
         "title": title,
         "description": description,
-        "userId": request.user["user_id"]  # store as string
+        "userId": request.user["user_id"],
+        "isCompleted": False
     }
 
     tasks_collection.insert_one(task)
@@ -71,9 +69,29 @@ def update_task(task_id):
     )
 
     if result.matched_count == 0:
-        return jsonify({"error": "Task not found or unauthorized"}), 404
+        return jsonify({"error": "Task not found"}), 404
 
     return jsonify({"message": "Task updated successfully"}), 200
+
+
+# ---------------- TOGGLE COMPLETE ----------------
+@task_bp.route("/<task_id>/toggle", methods=["PATCH"])
+@auth_required
+def toggle_task(task_id):
+    task = tasks_collection.find_one({
+        "_id": ObjectId(task_id),
+        "userId": request.user["user_id"]
+    })
+
+    if not task:
+        return jsonify({"error": "Task not found"}), 404
+
+    tasks_collection.update_one(
+        {"_id": ObjectId(task_id)},
+        {"$set": {"isCompleted": not task.get("isCompleted", False)}}
+    )
+
+    return jsonify({"message": "Task status updated"}), 200
 
 
 # ---------------- DELETE TASK ----------------
@@ -88,6 +106,6 @@ def delete_task(task_id):
     )
 
     if result.deleted_count == 0:
-        return jsonify({"error": "Task not found or unauthorized"}), 404
+        return jsonify({"error": "Task not found"}), 404
 
     return jsonify({"message": "Task deleted successfully"}), 200
